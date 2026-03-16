@@ -1,0 +1,244 @@
+package com.example.myfitnessapp
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.animation.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.*
+
+// --- 1. DATA MODELS ---
+data class UserProfile(
+    val name: String = "",
+    val age: Int = 25,
+    val weight: Float = 70f,
+    val goal: String = "Stay Fit",
+    val onboarded: Boolean = false
+)
+
+data class Exercise(val name: String, val sets: Int, val reps: String)
+data class WorkoutDay(val day: String, val title: String, val exercises: List<Exercise>)
+data class Meal(val type: String, val name: String, val calories: Int, val protein: String)
+
+// --- 2. VIEWMODEL (MVVM) ---
+class FitnessViewModel : ViewModel() {
+    var userProfile by mutableStateOf(UserProfile())
+        private set
+
+    fun completeOnboarding(name: String, age: Int, weight: Float, goal: String) {
+        userProfile = UserProfile(name, age, weight, goal, true)
+    }
+
+    fun logout() {
+        userProfile = UserProfile()
+    }
+
+    val weeklyWorkouts = listOf(
+        WorkoutDay("Mon", "Chest & Triceps", listOf(Exercise("Bench Press", 4, "12"), Exercise("Dips", 3, "15"))),
+        WorkoutDay("Tue", "Back & Biceps", listOf(Exercise("Pull Ups", 4, "10"), Exercise("Curls", 3, "12"))),
+        WorkoutDay("Wed", "Legs", listOf(Exercise("Squats", 4, "10"), Exercise("Leg Press", 3, "15")))
+    )
+
+    val dailyMeals = listOf(
+        Meal("Breakfast", "Oatmeal & Fruits", 350, "12g"),
+        Meal("Lunch", "Grilled Chicken & Rice", 550, "45g"),
+        Meal("Dinner", "Salmon & Salad", 450, "35g")
+    )
+}
+
+// --- 3. MAIN ACTIVITY ---
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF10B981))) {
+                val viewModel: FitnessViewModel = viewModel()
+                val navController = rememberNavController()
+
+                if (!viewModel.userProfile.onboarded) {
+                    OnboardingScreen(onComplete = viewModel::completeOnboarding)
+                } else {
+                    MainScaffold(navController, viewModel)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MainScaffold(navController: NavHostController, viewModel: FitnessViewModel) {
+    Scaffold(
+        bottomBar = {
+            NavigationBar(containerColor = Color.White) {
+                val navBackStackEntry by navController.currentBackStackEntryAsState()
+                val currentRoute = navBackStackEntry?.destination?.route
+
+                val items = listOf(
+                    Triple("home", "Home", Icons.Default.Home),
+                    Triple("workouts", "Workouts", Icons.Default.PlayArrow),
+                    Triple("progress", "Progress", Icons.Default.Info),
+                    Triple("diet", "Diet", Icons.Default.ShoppingCart),
+                    Triple("profile", "Profile", Icons.Default.Person)
+                )
+
+                items.forEach { (route, label, icon) ->
+                    NavigationBarItem(
+                        icon = { Icon(icon, contentDescription = label) },
+                        label = { Text(label, fontSize = 10.sp) },
+                        selected = currentRoute == route,
+                        onClick = { navController.navigate(route) { popUpTo("home") } }
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        NavHost(navController, startDestination = "home", Modifier.padding(padding)) {
+            composable("home") { DashboardScreen(viewModel.userProfile) }
+            composable("workouts") { WorkoutPlanScreen(viewModel.weeklyWorkouts) }
+            composable("progress") { ProgressTrackerScreen() }
+            composable("diet") { DietSuggestionScreen(viewModel.dailyMeals) }
+            composable("profile") { ProfileScreen(viewModel.userProfile, viewModel::logout) }
+        }
+    }
+}
+
+// --- 4. SCREENS ---
+
+@Composable
+fun OnboardingScreen(onComplete: (String, Int, Float, String) -> Unit) {
+    var name by remember { mutableStateOf("") }
+    var age by remember { mutableStateOf("") }
+    var goal by remember { mutableStateOf("Lose Weight") }
+
+    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center) {
+        Text("Setup Profile", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(24.dp))
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(16.dp))
+        OutlinedTextField(value = age, onValueChange = { age = it }, label = { Text("Age") }, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(16.dp))
+        Text("Goal", fontWeight = FontWeight.Bold)
+        listOf("Lose Weight", "Build Muscle", "Stay Fit").forEach {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = goal == it, onClick = { goal = it })
+                Text(it)
+            }
+        }
+        Button(onClick = { onComplete(name, age.toIntOrNull() ?: 25, 70f, goal) }, Modifier.fillMaxWidth().padding(top = 32.dp)) {
+            Text("Start Journey")
+        }
+    }
+}
+
+@Composable
+fun DashboardScreen(user: UserProfile) {
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Text("Good Morning,", color = Color.Gray)
+        Text(user.name, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+
+        Spacer(Modifier.height(24.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatCard("Burned", "450 kcal", Color(0xFFF59E0B), Modifier.weight(1f))
+            StatCard("Steps", "8,432", Color(0xFF3B82F6), Modifier.weight(1f))
+        }
+
+        Spacer(Modifier.height(24.dp))
+        Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF10B981))) {
+            Column(Modifier.padding(24.dp).fillMaxWidth()) {
+                Text("Today's Workout", color = Color.White.copy(alpha = 0.8f))
+                Text("Chest & Triceps", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                Button(onClick = {}, colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black), modifier = Modifier.padding(top = 16.dp)) {
+                    Text("Start Now")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WorkoutPlanScreen(workouts: List<WorkoutDay>) {
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
+        item { Text("Weekly Plan", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
+        items(workouts) { day ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(day.day, fontWeight = FontWeight.Bold, color = Color(0xFF10B981))
+                    Text(day.title, style = MaterialTheme.typography.titleLarge)
+                    day.exercises.forEach { Text("• ${it.name}: ${it.sets}x${it.reps}", fontSize = 14.sp, color = Color.Gray) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProgressTrackerScreen() {
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("Weekly Progress", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(24.dp))
+        listOf("Mon" to 0.8f, "Tue" to 0.6f, "Wed" to 0.9f, "Thu" to 0.4f).forEach { (day, progress) ->
+            Text(day, fontWeight = FontWeight.Bold)
+            LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth().height(8.dp).padding(vertical = 4.dp), color = Color(0xFF10B981))
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+fun DietSuggestionScreen(meals: List<Meal>) {
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp)) {
+        item { Text("Diet Plan", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
+        items(meals) { meal ->
+            ListItem(
+                headlineContent = { Text(meal.name, fontWeight = FontWeight.Bold) },
+                supportingContent = { Text("${meal.type} • ${meal.protein} Protein") },
+                trailingContent = { Text("${meal.calories} kcal", color = Color(0xFF10B981), fontWeight = FontWeight.Bold) }
+            )
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+fun ProfileScreen(user: UserProfile, onLogout: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(Modifier.size(100.dp), shape = RoundedCornerShape(32.dp), color = Color(0xFF10B981)) {
+            Box(contentAlignment = Alignment.Center) { Text(user.name.take(1), color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.Bold) }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(user.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text(user.goal, color = Color.Gray)
+
+        Spacer(Modifier.height(48.dp))
+        Button(onClick = onLogout, colors = ButtonDefaults.buttonColors(containerColor = Color.Red.copy(alpha = 0.1f), contentColor = Color.Red), modifier = Modifier.fillMaxWidth()) {
+            Text("Logout")
+        }
+    }
+}
+
+@Composable
+fun StatCard(label: String, value: String, color: Color, modifier: Modifier) {
+    Card(modifier = modifier, shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.1f))) {
+        Column(Modifier.padding(16.dp)) {
+            Text(label, fontSize = 12.sp, color = color, fontWeight = FontWeight.Bold)
+            Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
